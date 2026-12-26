@@ -1,0 +1,114 @@
+{
+  "generated_at": "2026-12-25T01:38:56.394201+00:00",
+  "dataset": {
+    "source": "FPA FOD-Attributes (US Forest Service + GRIDMET, Zenodo mirror, CC-BY-4.0)",
+    "train_years": "2016-2019 (307,684 fires, decay=0.85)",
+    "test_year": "2020 (73,221 fires, untouched)",
+    "target": "FIRE_SIZE >= 10 acres (NWCG class C-G)"
+  },
+  "model": {
+    "name": "CatBoostClassifier",
+    "version": "catboost-2.0.0",
+    "params": {
+      "iterations": 900,
+      "learning_rate": 0.03,
+      "depth": 8,
+      "l2_leaf_reg": 25,
+      "decay": 0.85
+    },
+    "threshold_medium": 0.153,
+    "threshold_high": 0.34
+  },
+  "test_2020_comparison": {
+    "always_0": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "error_cost": 47484,
+      "tp": 0,
+      "fp": 0,
+      "fn": 7914,
+      "tn": 65307,
+      "positive_rate": 0.1081
+    },
+    "always_1": {
+      "precision": 0.1081,
+      "recall": 1.0,
+      "error_cost": 65307,
+      "tp": 7914,
+      "fp": 65307,
+      "fn": 0,
+      "tn": 0,
+      "positive_rate": 0.1081
+    },
+    "baseline_rule": {
+      "precision": 0.1308,
+      "recall": 0.3284,
+      "error_cost": 49158,
+      "tp": 2599,
+      "fp": 17268,
+      "fn": 5315,
+      "tn": 48039,
+      "positive_rate": 0.1081
+    },
+    "catboost": {
+      "precision": 0.2659,
+      "recall": 0.6597,
+      "error_cost": 30572,
+      "tp": 5221,
+      "fp": 14414,
+      "fn": 2693,
+      "tn": 50893,
+      "positive_rate": 0.1081,
+      "pr_auc": 0.3374,
+      "roc_auc": 0.8,
+      "brier": 0.0831,
+      "mean_pred": 0.1122
+    }
+  },
+  "error_cases_test_2020": [
+    {
+      "case_type": "Уверенная ложная тревога (FP)",
+      "date": "2020-08-24",
+      "fire_size_acres": 2.0,
+      "actual_large": 0,
+      "predicted_prob": 0.758,
+      "temp_max_c": 38.2,
+      "humidity_min": 18.7,
+      "wind_speed": 3.4,
+      "land_cover": "Степь / луг / сухая трава"
+    },
+    {
+      "case_type": "Пограничная ложная тревога (FP)",
+      "date": "2020-10-04",
+      "fire_size_acres": 0.1,
+      "actual_large": 0,
+      "predicted_prob": 0.153,
+      "temp_max_c": 25.9,
+      "humidity_min": 35.1,
+      "wind_speed": 3.7,
+      "land_cover": "Разрежённая застройка / зелёная зона"
+    },
+    {
+      "case_type": "Уверенный пропуск (FN)",
+      "date": "2020-11-30",
+      "fire_size_acres": 13.0,
+      "actual_large": 1,
+      "predicted_prob": 0.002,
+      "temp_max_c": 25.0,
+      "humidity_min": 1.0,
+      "wind_speed": 1.9,
+      "land_cover": "Средняя городская застройка"
+    },
+    {
+      "case_type": "Пограничный пропуск (FN)",
+      "date": "2020-04-08",
+      "fire_size_acres": 22.0,
+      "actual_large": 1,
+      "predicted_prob": 0.153,
+      "temp_max_c": 25.7,
+      "humidity_min": 35.6,
+      "wind_speed": 4.1,
+      "land_cover": "Лиственный лес"
+    }
+  ]
+}

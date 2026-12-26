@@ -1,0 +1,1598 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EmberWatch · Live Risk Command</title>
+  <style>
+    :root {
+      /* Динамическая тема — плавно меняется JS по уровню риска */
+      --sky-1: #0b1d17;
+      --sky-2: #163b2d;
+      --sky-3: #2a634b;
+      --glow: #4fd1a5;
+      --glow-rgb: 79, 209, 165;
+      --accent: #4fd1a5;
+      --accent-2: #9ce6c8;
+      --hill-1: #122d23;
+      --hill-2: #0b2019;
+      --hill-3: #06130f;
+
+      --glass: rgba(10, 18, 15, 0.56);
+      --glass-strong: rgba(12, 20, 17, 0.72);
+      --glass-soft: rgba(255, 255, 255, 0.045);
+      --line: rgba(255, 255, 255, 0.11);
+      --line-glow: rgba(var(--glow-rgb), 0.38);
+
+      --ink: #f4f7f5;
+      --muted: rgba(244, 247, 245, 0.68);
+      --subtle: rgba(244, 247, 245, 0.44);
+
+      --green: #4fd1a5;
+      --orange: #f59e42;
+      --red: #ff6247;
+    }
+
+    body[data-risk="medium"] {
+      --sky-1: #1d140c;
+      --sky-2: #4a2a12;
+      --sky-3: #8c4c1b;
+      --glow: #f59e42;
+      --glow-rgb: 245, 158, 66;
+      --accent: #f59e42;
+      --accent-2: #ffd089;
+      --hill-1: #2b180c;
+      --hill-2: #1a0f08;
+      --hill-3: #0f0804;
+    }
+
+    body[data-risk="high"] {
+      --sky-1: #1b0b0b;
+      --sky-2: #4f1713;
+      --sky-3: #962b1f;
+      --glow: #ff6247;
+      --glow-rgb: 255, 98, 71;
+      --accent: #ff6247;
+      --accent-2: #ffab8c;
+      --hill-1: #2a0f0d;
+      --hill-2: #190908;
+      --hill-3: #0d0404;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      color: var(--ink);
+      background: linear-gradient(165deg, var(--sky-1) 0%, var(--sky-2) 52%, var(--sky-3) 100%);
+      background-attachment: fixed;
+      overflow-x: hidden;
+      transition: background 0.9s ease;
+    }
+
+    /* Живой фон: топографическая сетка + канвас частиц + горы Firewatch */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .sky-gradient {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(60% 45% at 72% 24%, rgba(var(--glow-rgb), 0.24) 0%, transparent 70%),
+        radial-gradient(45% 40% at 18% 12%, rgba(var(--glow-rgb), 0.10) 0%, transparent 72%),
+        linear-gradient(165deg, var(--sky-1) 0%, var(--sky-2) 52%, var(--sky-3) 100%);
+      transition: background 0.9s ease;
+    }
+
+    .topo-overlay {
+      position: absolute;
+      inset: 0;
+      opacity: 0.07;
+      background-image:
+        repeating-radial-gradient(circle at 75% 22%, transparent 0, transparent 42px, rgba(255,255,255,0.5) 43px, transparent 44px),
+        repeating-radial-gradient(circle at 18% 68%, transparent 0, transparent 58px, rgba(255,255,255,0.35) 59px, transparent 60px);
+    }
+
+    #embers {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .mountains {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -2px;
+      width: 100%;
+      height: 36vh;
+      min-height: 200px;
+    }
+
+    .mountains .m1 { fill: var(--hill-1); transition: fill 0.9s ease; }
+    .mountains .m2 { fill: var(--hill-2); transition: fill 0.9s ease; }
+    .mountains .m3 { fill: var(--hill-3); transition: fill 0.9s ease; }
+
+    /* Контейнер */
+    .app {
+      position: relative;
+      z-index: 1;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 20px 64px;
+    }
+
+    /* Шапка */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+
+    .brand-orb {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background: linear-gradient(140deg, rgba(var(--glow-rgb), 0.3), rgba(255,255,255,0.06));
+      border: 1px solid var(--line-glow);
+      box-shadow: 0 0 24px rgba(var(--glow-rgb), 0.32), inset 0 1px 0 rgba(255,255,255,0.2);
+      display: grid;
+      place-items: center;
+      color: var(--accent-2);
+      transition: all 0.6s ease;
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--glow);
+      box-shadow: 0 0 10px var(--glow);
+      animation: pulseDot 2s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .back-link {
+      font-size: 12.5px;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(0,0,0,0.18);
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .back-link:hover { color: var(--ink); border-color: rgba(255,255,255,0.28); }
+
+    .seg {
+      display: inline-flex;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(14px);
+      padding: 4px;
+      border-radius: 999px;
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 7px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .seg button.active {
+      background: rgba(var(--glow-rgb), 0.22);
+      color: var(--ink);
+      box-shadow: inset 0 0 0 1px rgba(var(--glow-rgb), 0.42);
+    }
+
+    /* Заголовок */
+    .hero {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+
+    .hero h1 {
+      font-size: clamp(28px, 4vw, 40px);
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      line-height: 1.08;
+      margin-bottom: 8px;
+      text-shadow: 0 2px 24px rgba(0,0,0,0.28);
+    }
+
+    .hero p {
+      font-size: 15px;
+      color: var(--muted);
+      max-width: 560px;
+    }
+
+    .preset-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .preset {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      border: 1px solid var(--line);
+      background: rgba(12, 20, 17, 0.48);
+      backdrop-filter: blur(14px);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .preset:hover {
+      transform: translateY(-1px);
+      border-color: rgba(255,255,255,0.3);
+      background: rgba(255,255,255,0.10);
+    }
+
+    .preset .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .d-low { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .d-med { background: var(--orange); box-shadow: 0 0 8px var(--orange); }
+    .d-high { background: var(--red); box-shadow: 0 0 8px var(--red); }
+
+    /* Основная сетка */
+    .deck {
+      display: grid;
+      grid-template-columns: 1.18fr 0.82fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .deck { grid-template-columns: 1fr; }
+    }
+
+    .glass {
+      background: var(--glass);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      padding: 24px;
+      transition: border-color 0.5s ease, box-shadow 0.5s ease;
+    }
+
+    .result-glass {
+      position: sticky;
+      top: 20px;
+      background: var(--glass-strong);
+      border-color: var(--line-glow);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4), 0 0 40px rgba(var(--glow-rgb), 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent-2);
+    }
+
+    /* Тумблер живого расчёта */
+    .live-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .switch {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      background: rgba(255,255,255,0.14);
+      border-radius: 999px;
+      transition: background 0.2s ease;
+    }
+
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.2s ease;
+    }
+
+    .live-toggle input { display: none; }
+    .live-toggle input:checked + .switch { background: var(--accent); }
+    .live-toggle input:checked + .switch::after { transform: translateX(16px); }
+
+    /* Ползунки в бенто-плитках */
+    .bento {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .span-2 { grid-column: 1 / -1; }
+
+    @media (max-width: 560px) {
+      .bento { grid-template-columns: 1fr; }
+    }
+
+    .tile {
+      background: var(--glass-soft);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 13px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .tile:hover {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    .tile.is-invalid {
+      border-color: rgba(255, 98, 71, 0.7);
+      background: rgba(255, 98, 71, 0.12);
+    }
+
+    .tile-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .tile-top label {
+      font-size: 12.5px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .readout {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .readout input {
+      width: 58px;
+      border: none;
+      background: transparent;
+      color: var(--ink);
+      font-size: 18px;
+      font-weight: 700;
+      text-align: right;
+      outline: none;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .readout input::-webkit-outer-spin-button,
+    .readout input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+    .readout span {
+      font-size: 11.5px;
+      color: var(--subtle);
+    }
+
+    .range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.14);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 12px rgba(var(--glow-rgb), 0.75), 0 2px 6px rgba(0,0,0,0.4);
+      transition: transform 0.12s ease;
+    }
+    .range::-webkit-slider-thumb:hover { transform: scale(1.18); }
+
+    .range::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border: none;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 12px rgba(var(--glow-rgb), 0.75);
+    }
+
+    .plain-select, .plain-num {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 11px;
+      color: var(--ink);
+      font-size: 14px;
+      font-family: inherit;
+      padding: 10px 12px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .plain-select option { background: #14221c; color: #f4f7f5; }
+    .plain-select:focus, .plain-num:focus { border-color: var(--accent); }
+
+    .pop-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; }
+    .pop-zone { color: var(--accent-2); font-weight: 600; }
+    .pop-scale { color: var(--subtle); white-space: nowrap; }
+
+    .err {
+      font-size: 11.5px;
+      color: #ff9c8a;
+      display: none;
+    }
+    .err.show { display: block; }
+
+    /* Сворачиваемые 5 дней */
+    details.drawer {
+      background: rgba(0, 0, 0, 0.2);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 13px 15px;
+      margin-bottom: 18px;
+    }
+
+    details.drawer summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      list-style: none;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    details.drawer summary::-webkit-details-marker { display: none; }
+    details.drawer summary .meta {
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--subtle);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    details.drawer summary .toggle-txt {
+      font-size: 12px;
+      color: var(--accent-2);
+    }
+    details.drawer[open] .bento { margin-top: 14px; margin-bottom: 0; }
+
+    /* Кнопки */
+    .btn-row { display: flex; gap: 10px; }
+
+    .btn-fire {
+      flex: 1;
+      border: none;
+      border-radius: 14px;
+      padding: 13px 22px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #0b1411;
+      background: linear-gradient(135deg, var(--accent-2) 0%, var(--accent) 100%);
+      box-shadow: 0 8px 26px rgba(var(--glow-rgb), 0.36);
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    }
+    .btn-fire:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .btn-fire:active { transform: translateY(1px); }
+    .btn-fire:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-ghost {
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--muted);
+      border-radius: 14px;
+      padding: 13px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn-ghost:hover { color: var(--ink); border-color: rgba(255,255,255,0.28); background: rgba(255,255,255,0.06); }
+
+    .notice {
+      background: rgba(255, 98, 71, 0.16);
+      border: 1px solid rgba(255, 98, 71, 0.42);
+      color: #ffd0c6;
+      border-radius: 14px;
+      padding: 11px 14px;
+      font-size: 13px;
+      margin-bottom: 14px;
+    }
+
+    /* Правый радар-орб */
+    .orb-stage {
+      position: relative;
+      width: 210px;
+      height: 210px;
+      margin: 8px auto 14px;
+      display: grid;
+      place-items: center;
+    }
+
+    .orb-glow {
+      position: absolute;
+      inset: 22px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(var(--glow-rgb), 0.34) 0%, transparent 72%);
+      filter: blur(18px);
+      animation: breathe 3.4s ease-in-out infinite;
+    }
+
+    @keyframes breathe {
+      0%, 100% { transform: scale(0.94); opacity: 0.7; }
+      50% { transform: scale(1.08); opacity: 1; }
+    }
+
+    .dial {
+      position: relative;
+      transform: rotate(-90deg);
+      overflow: visible;
+    }
+
+    .dial-ticks {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.12);
+      stroke-width: 2;
+      stroke-dasharray: 2 10;
+    }
+
+    .dial-track {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.10);
+      stroke-width: 11;
+    }
+
+    .dial-arc {
+      fill: none;
+      stroke: var(--glow);
+      stroke-width: 11;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 10px rgba(var(--glow-rgb), 0.7));
+      transition: stroke-dashoffset 0.65s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.5s ease;
+    }
+
+    .orb-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .orb-pct {
+      font-size: 54px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 28px rgba(var(--glow-rgb), 0.45);
+    }
+
+    .orb-sub {
+      margin-top: 6px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--muted);
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      background: rgba(var(--glow-rgb), 0.16);
+      border: 1px solid rgba(var(--glow-rgb), 0.42);
+      color: var(--accent-2);
+      margin: 0 auto 10px;
+    }
+
+    .center-col { display: flex; flex-direction: column; align-items: center; }
+
+    .advice {
+      text-align: center;
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.5;
+      margin-bottom: 14px;
+    }
+
+    .preset-note {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: var(--accent-2);
+      text-align: center;
+      margin-bottom: 14px;
+    }
+
+    .divider { height: 1px; background: var(--line); margin: 16px 0; }
+
+    .factors-groups { display: flex; flex-direction: column; gap: 13px; max-height: 290px; overflow-y: auto; padding-right: 4px; }
+    .factor-group { display: flex; flex-direction: column; gap: 8px; }
+    .factor-group-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; }
+    .factor-group-title.up { color: #ff9c8a; }
+    .factor-group-title.down { color: #7ae2bc; }
+    .factors-note { font-size: 12.5px; color: var(--muted); background: rgba(255,255,255,0.045); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; line-height: 1.4; }
+    .factors-details { margin-top: 8px; }
+    .factors-details summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--accent-2); list-style: none; padding: 4px 0; }
+    .factors-details summary::-webkit-details-marker { display: none; }
+    .factors-details summary::before { content: "▸ "; }
+    .factors-details[open] summary::before { content: "▾ "; }
+    .factors-details .factors-groups { margin-top: 10px; }
+    .factors { list-style: none; display: flex; flex-direction: column; gap: 9px; }
+
+    .factor-row { display: flex; flex-direction: column; gap: 5px; }
+    .factor-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+    .factor-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+    .factor-tag.up { color: #ff9c8a; }
+    .factor-tag.down { color: #7ae2bc; }
+    .factor-track { height: 5px; background: rgba(255,255,255,0.09); border-radius: 999px; overflow: hidden; }
+    .factor-fill { height: 100%; border-radius: 999px; transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+    .factor-fill.up { background: linear-gradient(90deg, #f59e42, #ff6247); box-shadow: 0 0 10px rgba(255,98,71,0.5); }
+    .factor-fill.down { background: linear-gradient(90deg, #2f7d5d, #4fd1a5); }
+
+    .fb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .fb-btn {
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.05);
+      color: var(--ink);
+      border-radius: 11px;
+      padding: 9px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .fb-btn[data-feedback="1"]:hover { background: rgba(255,98,71,0.2); border-color: rgba(255,98,71,0.55); }
+    .fb-btn[data-feedback="0"]:hover { background: rgba(79,209,165,0.2); border-color: rgba(79,209,165,0.55); }
+    .fb-msg { font-size: 12px; color: var(--accent-2); margin-top: 8px; text-align: center; }
+
+    .telemetry {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--subtle);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-top: 12px;
+    }
+
+    /* Мониторинг */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 720px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .kpi-tile {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); }
+    .kpi-val {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 20px rgba(var(--glow-rgb), 0.28);
+    }
+    .kpi-sub { font-size: 12px; color: var(--subtle); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--subtle); padding: 8px 6px; border-bottom: 1px solid var(--line); }
+    td { padding: 10px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); font-variant-numeric: tabular-nums; }
+    .t-pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+    .t-low { background: rgba(79,209,165,0.18); color: #7ae2bc; }
+    .t-medium { background: rgba(245,158,66,0.2); color: #ffd089; }
+    .t-high { background: rgba(255,98,71,0.22); color: #ffab8c; }
+    .t-pending { background: rgba(255,255,255,0.09); color: var(--muted); }
+
+    .gaps { list-style: none; display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+    .gaps strong { display: block; font-size: 13px; margin-bottom: 2px; }
+    .gaps span { font-size: 12px; color: var(--muted); }
+
+    .foot {
+      text-align: center;
+      font-size: 12px;
+      color: var(--subtle);
+      margin-top: 32px;
+    }
+  </style>
+</head>
+<body data-risk="low">
+  <div class="backdrop" aria-hidden="true">
+    <div class="sky-gradient"></div>
+    <div class="topo-overlay"></div>
+    <canvas id="embers"></canvas>
+    <svg class="mountains" viewBox="0 0 1440 320" preserveAspectRatio="none">
+      <path class="m1" d="M0,190 L130,145 L250,182 L410,108 L560,168 L720,96 L880,158 L1040,120 L1185,172 L1340,114 L1440,162 L1440,320 L0,320 Z"/>
+      <path class="m2" d="M0,235 L165,180 L310,224 L475,158 L660,215 L845,148 L1015,212 L1190,168 L1350,214 L1440,196 L1440,320 L0,320 Z"/>
+      <path class="m3" d="M0,270 L180,228 L390,264 L590,216 L795,256 L995,214 L1210,260 L1440,228 L1440,320 L0,320 Z"/>
+    </svg>
+  </div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-orb">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2c.5 4.2 5 6.3 5 11a5 5 0 0 1-10 0c0-2.5 1.3-4.6 2.7-6 .1 1.6 1 2.7 2.1 2.9-.5-2.7-.2-5.4.2-7.9Z"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">EmberWatch <span class="live-dot"></span></div>
+          <div class="brand-sub">Wildfire Risk Command · CatBoost 2.0</div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <a class="back-link" href="/">← Спокойная версия</a>
+        <nav class="seg" aria-label="Разделы">
+          <button id="tab-predict" class="active" type="button">Радар</button>
+          <button id="tab-monitor" type="button">Мониторинг</button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="view-predict">
+      <section class="hero">
+        <div>
+          <h1>Атмосферный радар<br/>крупного пожара</h1>
+          <p>Двигай ползунки — небо, ветер, искры и реальная модель реагируют в реальном времени.</p>
+        </div>
+        <div class="preset-bar">
+          <button class="preset" type="button" data-preset="calm"><span class="dot d-low"></span>Спокойный</button>
+          <button class="preset" type="button" data-preset="medium"><span class="dot d-med"></span>Пограничный</button>
+          <button class="preset" type="button" data-preset="danger"><span class="dot d-high"></span>Опасный</button>
+          <button class="preset" type="button" data-preset="bad">Ошибка ввода</button>
+        </div>
+      </section>
+
+      <div class="deck">
+        <!-- Левая панель управления -->
+        <section class="glass">
+          <div class="section-head">
+            <span class="kicker">Погода сейчас</span>
+            <label class="live-toggle">
+              <input id="liveMode" type="checkbox" checked />
+              <span class="switch"></span>
+              <span>Живой расчёт</span>
+            </label>
+          </div>
+
+          <div id="errorBanner" class="notice" hidden></div>
+
+          <form id="fireForm" novalidate>
+            <div class="bento">
+              <div class="tile" data-tone="warm">
+                <div class="tile-top">
+                  <label for="temp_max_c">Температура днём</label>
+                  <div class="readout"><input id="temp_max_c" type="number" min="-20" max="50" step="0.5" value="28" /><span>°C</span></div>
+                </div>
+                <input class="range" data-for="temp_max_c" type="range" min="-20" max="50" step="0.5" value="28" />
+                <span class="err" id="err-temp_max_c"></span>
+              </div>
+
+              <div class="tile" data-tone="warm">
+                <div class="tile-top">
+                  <label for="temp_min_c">Температура ночью</label>
+                  <div class="readout"><input id="temp_min_c" type="number" min="-35" max="35" step="0.5" value="12" /><span>°C</span></div>
+                </div>
+                <input class="range" data-for="temp_min_c" type="range" min="-35" max="35" step="0.5" value="12" />
+                <span class="err" id="err-temp_min_c"></span>
+              </div>
+
+              <div class="tile" data-tone="inv">
+                <div class="tile-top">
+                  <label for="humidity_min">Мин. влажность</label>
+                  <div class="readout"><input id="humidity_min" type="number" min="1" max="100" step="1" value="30" /><span>%</span></div>
+                </div>
+                <input class="range" data-for="humidity_min" type="range" min="1" max="100" step="1" value="30" />
+                <span class="err" id="err-humidity_min"></span>
+              </div>
+
+              <div class="tile" data-tone="warm">
+                <div class="tile-top">
+                  <label for="wind_speed">Скорость ветра</label>
+                  <div class="readout"><input id="wind_speed" type="number" min="0" max="25" step="0.5" value="5" /><span>м/с</span></div>
+                </div>
+                <input class="range" data-for="wind_speed" type="range" min="0" max="25" step="0.5" value="5" />
+                <span class="err" id="err-wind_speed"></span>
+              </div>
+
+              <div class="tile span-2" data-tone="inv">
+                <div class="tile-top">
+                  <label for="rain_today_mm">Осадки сегодня</label>
+                  <div class="readout"><input id="rain_today_mm" type="number" min="0" max="100" step="0.5" value="0" /><span>мм</span></div>
+                </div>
+                <input class="range" data-for="rain_today_mm" type="range" min="0" max="100" step="0.5" value="0" />
+                <span class="err" id="err-rain_today_mm"></span>
+              </div>
+            </div>
+
+            <div class="section-head"><span class="kicker">Местность и ресурсы</span></div>
+
+            <div class="bento">
+              <div class="tile span-2">
+                <div class="tile-top"><label for="land_cover_code">Тип местности</label></div>
+                <select id="land_cover_code" class="plain-select">
+                  <option value="42" selected>Хвойный / вечнозелёный лес</option>
+                  <option value="41">Лиственный лес</option>
+                  <option value="43">Смешанный лес</option>
+                  <option value="52">Кустарник / сухолесье</option>
+                  <option value="71">Степь / луг / сухая трава</option>
+                  <option value="81">Пастбище / сенокос</option>
+                  <option value="82">Пашня / сельхозкультуры</option>
+                  <option value="21">Разрежённая застройка / зелёная зона</option>
+                  <option value="22">Малоэтажная застройка / пригород</option>
+                  <option value="23">Средняя городская застройка</option>
+                  <option value="24">Плотная городская застройка</option>
+                  <option value="90">Лесистая пойма / болота</option>
+                  <option value="95">Травянистая пойма / болота</option>
+                  <option value="31">Пустошь / скалы / песок</option>
+                  <option value="11">Открытая вода / берег</option>
+                  <option value="12">Снег / ледник</option>
+                  <option value="0">Не определено / другое</option>
+                </select>
+                <span class="err" id="err-land_cover_code"></span>
+              </div>
+
+              <div class="tile" data-tone="neutral">
+                <div class="tile-top">
+                  <label for="elevation_m">Высота</label>
+                  <div class="readout"><input id="elevation_m" type="number" min="-100" max="4100" step="25" value="400" /><span>м</span></div>
+                </div>
+                <input class="range" data-for="elevation_m" type="range" min="-100" max="4100" step="25" value="400" />
+                <span class="err" id="err-elevation_m"></span>
+              </div>
+
+              <div class="tile" data-tone="warm">
+                <div class="tile-top">
+                  <label for="slope_deg">Крутизна склона</label>
+                  <div class="readout"><input id="slope_deg" type="number" min="0" max="65" step="1" value="5" /><span>°</span></div>
+                </div>
+                <input class="range" data-for="slope_deg" type="range" min="0" max="65" step="1" value="5" />
+                <span class="err" id="err-slope_deg"></span>
+              </div>
+
+              <div class="tile" data-tone="inv">
+                <div class="tile-top">
+                  <label for="population">Населённость рядом</label>
+                  <div class="readout"><input id="population" type="number" min="0" max="1100" step="0.01" value="0.2" /><span>ч/км²</span></div>
+                </div>
+                <input class="range" id="popRange" data-log-for="population" type="range" min="0" max="100" step="1" value="35" />
+                <div class="pop-meta">
+                  <span id="popZone" class="pop-zone">Редкие дома / дачи</span>
+                  <span class="pop-scale">глушь → город</span>
+                </div>
+                <span class="err" id="err-population"></span>
+              </div>
+
+              <div class="tile">
+                <div class="tile-top"><label for="fire_stations_10km">Станций в 10 км</label></div>
+                <input id="fire_stations_10km" class="plain-num" type="number" min="0" max="300" step="1" value="3" placeholder="пусто = нет данных" />
+                <span class="err" id="err-fire_stations_10km"></span>
+              </div>
+            </div>
+
+            <details class="drawer" id="historyDetails">
+              <summary>
+                <span>История за 5 дней</span>
+                <span class="meta" id="historySummary">0 мм · 26°C · 33% · 4 м/с</span>
+                <span class="toggle-txt">открыть</span>
+              </summary>
+              <div class="bento">
+                <div class="tile" data-tone="inv">
+                  <div class="tile-top">
+                    <label for="rain_5d_mm">Осадки за 5 дней</label>
+                    <div class="readout"><input id="rain_5d_mm" type="number" min="0" max="300" step="0.5" value="1" /><span>мм</span></div>
+                  </div>
+                  <input class="range" data-for="rain_5d_mm" type="range" min="0" max="300" step="0.5" value="1" />
+                  <span class="err" id="err-rain_5d_mm"></span>
+                </div>
+
+                <div class="tile" data-tone="warm">
+                  <div class="tile-top">
+                    <label for="temp_5d_c">Ср. температура</label>
+                    <div class="readout"><input id="temp_5d_c" type="number" min="-20" max="50" step="0.5" value="26" /><span>°C</span></div>
+                  </div>
+                  <input class="range" data-for="temp_5d_c" type="range" min="-20" max="50" step="0.5" value="26" />
+                  <span class="err" id="err-temp_5d_c"></span>
+                </div>
+
+                <div class="tile" data-tone="inv">
+                  <div class="tile-top">
+                    <label for="humidity_5d_min">Ср. влажность</label>
+                    <div class="readout"><input id="humidity_5d_min" type="number" min="1" max="100" step="1" value="33" /><span>%</span></div>
+                  </div>
+                  <input class="range" data-for="humidity_5d_min" type="range" min="1" max="100" step="1" value="33" />
+                  <span class="err" id="err-humidity_5d_min"></span>
+                </div>
+
+                <div class="tile" data-tone="warm">
+                  <div class="tile-top">
+                    <label for="wind_5d_mean">Ср. ветер</label>
+                    <div class="readout"><input id="wind_5d_mean" type="number" min="0" max="25" step="0.5" value="4" /><span>м/с</span></div>
+                  </div>
+                  <input class="range" data-for="wind_5d_mean" type="range" min="0" max="25" step="0.5" value="4" />
+                  <span class="err" id="err-wind_5d_mean"></span>
+                </div>
+              </div>
+            </details>
+
+            <div class="btn-row">
+              <button id="submitBtn" class="btn-fire" type="submit">Оценить риск</button>
+              <button id="resetBtn" class="btn-ghost" type="button">Сброс</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Правый орбитальный индикатор -->
+        <aside class="glass result-glass">
+          <div class="center-col">
+            <span id="riskChip" class="status-chip"><span class="live-dot"></span><span id="riskLabel">Ожидание</span></span>
+          </div>
+
+          <div class="orb-stage">
+            <div class="orb-glow"></div>
+            <svg class="dial" viewBox="0 0 180 180" width="210" height="210">
+              <circle class="dial-ticks" cx="90" cy="90" r="82" />
+              <circle class="dial-track" cx="90" cy="90" r="70" />
+              <circle id="dialArc" class="dial-arc" cx="90" cy="90" r="70" stroke-dasharray="439.82" stroke-dashoffset="439.82" />
+            </svg>
+            <div class="orb-center">
+              <span id="orbPct" class="orb-pct">0%</span>
+              <span class="orb-sub">риск 10+ акров</span>
+            </div>
+          </div>
+
+          <p id="advice" class="advice">Подвигай ползунки или нажми на пример сверху.</p>
+          <div id="presetNote" class="preset-note" hidden></div>
+
+          <div class="divider"></div>
+          <div class="kicker" style="margin-bottom: 10px;">Факторы риска (ShapValues)</div>
+          <div id="factorsArea"></div>
+
+          <div class="divider"></div>
+          <div class="kicker" style="text-align:center;">Обратная связь</div>
+          <div class="fb-row">
+            <button class="fb-btn" type="button" data-feedback="1">Стал крупным</button>
+            <button class="fb-btn" type="button" data-feedback="0">Потушили малым</button>
+          </div>
+          <div id="fbMsg" class="fb-msg" hidden></div>
+
+          <div class="telemetry">
+            <span id="telVersion">model: —</span>
+            <span id="telLatency">latency: —</span>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- Мониторинг -->
+    <main id="view-monitor" hidden>
+      <section class="hero">
+        <div>
+          <h1>Телеметрия модели</h1>
+          <p>Живая статистика оценок, обратной связи и скорости ответа.</p>
+        </div>
+        <button id="refreshMonitor" class="preset" type="button">Обновить</button>
+      </section>
+
+      <div class="kpi-grid">
+        <div class="glass kpi-tile"><span class="kpi-label">Всего оценок</span><span id="k-total" class="kpi-val">0</span><span id="k-err" class="kpi-sub">ошибок ввода: 0</span></div>
+        <div class="glass kpi-tile"><span class="kpi-label">С исходом</span><span id="k-fb" class="kpi-val">0%</span><span id="k-fb-sub" class="kpi-sub">0 из 0</span></div>
+        <div class="glass kpi-tile"><span class="kpi-label">Доля тревог</span><span id="k-high" class="kpi-val">0%</span><span id="k-mean" class="kpi-sub">ср. прогноз: —</span></div>
+        <div class="glass kpi-tile"><span class="kpi-label">Полнота (Recall)</span><span id="k-rec" class="kpi-val">—</span><span id="k-prec" class="kpi-sub">точность: —</span></div>
+        <div class="glass kpi-tile"><span class="kpi-label">Факт / прогноз</span><span id="k-gap" class="kpi-val">—</span><span id="k-gap-sub" class="kpi-sub">нужны отметки</span></div>
+        <div class="glass kpi-tile"><span class="kpi-label">Ответ (p95)</span><span id="k-lat" class="kpi-val">—</span><span id="k-lat-sub" class="kpi-sub">в среднем: —</span></div>
+      </div>
+
+      <div class="deck">
+        <section class="glass">
+          <div class="kicker">Последние оценки</div>
+          <table>
+            <thead><tr><th>Время</th><th>Местность</th><th>Погода</th><th>Риск</th><th>Исход</th></tr></thead>
+            <tbody id="recentBody"><tr><td colspan="5" style="text-align:center;color:var(--subtle);padding:20px 0;">Пока пусто.</td></tr></tbody>
+          </table>
+        </section>
+        <section class="glass">
+          <div class="kicker">Границы прототипа</div>
+          <ul id="gapsList" class="gaps"></ul>
+          <button id="retrainBtn" class="btn-ghost" type="button" style="width:100%;margin-top:16px;">Проверить /api/retrain</button>
+          <div id="retrainNote" style="font-size:12px;color:var(--muted);margin-top:8px;" hidden></div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="foot">
+      EmberWatch Command · CatBoost на данных FPA FOD-Attributes &amp; GRIDMET (2016–2019) · без привязки к региону и месяцу
+    </footer>
+  </div>
+
+  <script>
+    const FIELDS = [
+      "temp_max_c", "temp_min_c", "humidity_min", "wind_speed", "rain_today_mm",
+      "rain_5d_mm", "temp_5d_c", "humidity_5d_min", "wind_5d_mean",
+      "elevation_m", "slope_deg", "population", "fire_stations_10km", "land_cover_code",
+    ];
+    const CIRC = 2 * Math.PI * 70;
+    let presetsById = {};
+    let lastRequestId = null;
+    let liveTimer = null;
+    let currentPct = 0;
+    let animFrame = null;
+
+    /* === ЖИВОЙ CANVAS: искры и ветер === */
+    const canvas = document.getElementById("embers");
+    const ctx = canvas.getContext("2d");
+    let cw = 0, ch = 0;
+    const particles = [];
+
+    function resizeCanvas() {
+      cw = canvas.width = window.innerWidth;
+      ch = canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    for (let i = 0; i < 68; i++) {
+      particles.push({
+        x: Math.random() * cw,
+        y: Math.random() * ch,
+        r: Math.random() * 2.2 + 0.8,
+        speedY: Math.random() * 0.7 + 0.25,
+        drift: Math.random() * 0.6 - 0.3,
+        alpha: Math.random() * 0.6 + 0.2,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    function drawEmbers() {
+      ctx.clearRect(0, 0, cw, ch);
+      const risk = document.body.dataset.risk || "low";
+      const wind = Math.max(0, parseFloat(document.getElementById("wind_speed").value) || 3);
+      const speedMult = risk === "high" ? 2.4 : risk === "medium" ? 1.45 : 0.7;
+      const color = risk === "high" ? "255, 118, 72" : risk === "medium" ? "245, 178, 86" : "126, 224, 186";
+      const activeCount = risk === "high" ? 68 : risk === "medium" ? 48 : 30;
+
+      for (let i = 0; i < activeCount; i++) {
+        const p = particles[i];
+        p.phase += 0.03;
+        p.y -= p.speedY * speedMult;
+        p.x += (wind * 0.14 + Math.sin(p.phase) * 0.45 + p.drift) * (risk === "high" ? 1.15 : 0.75);
+
+        if (p.y < -10) { p.y = ch + 10; p.x = Math.random() * cw; }
+        if (p.x > cw + 10) p.x = -10;
+        if (p.x < -10) p.x = cw + 10;
+
+        const flicker = 0.7 + 0.3 * Math.sin(p.phase * 2.2);
+        const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 3.8);
+        grad.addColorStop(0, `rgba(${color}, ${p.alpha * flicker})`);
+        grad.addColorStop(1, `rgba(${color}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      requestAnimationFrame(drawEmbers);
+    }
+    drawEmbers();
+
+    /* === ПОЛЗУНКИ === */
+    function paintRange(el) {
+      const min = parseFloat(el.min), max = parseFloat(el.max);
+      const val = Math.min(max, Math.max(min, parseFloat(el.value) || min));
+      const pct = ((val - min) / (max - min)) * 100;
+      const tone = el.closest(".tile")?.dataset.tone || "neutral";
+
+      if (tone === "warm") {
+        const c = pct > 70 ? "#ff6247" : pct > 42 ? "#f59e42" : "#4fd1a5";
+        el.style.background = `linear-gradient(90deg, #4fd1a5 0%, ${c} ${pct}%, rgba(255,255,255,0.14) ${pct}%)`;
+      } else if (tone === "inv") {
+        const c = pct < 25 ? "#ff6247" : pct < 50 ? "#f59e42" : "#4fd1a5";
+        el.style.background = `linear-gradient(90deg, ${c} ${pct}%, rgba(255,255,255,0.14) ${pct}%)`;
+      } else {
+        el.style.background = `linear-gradient(90deg, var(--accent) ${pct}%, rgba(255,255,255,0.14) ${pct}%)`;
+      }
+    }
+
+    const POP_ANCHORS = [[0, 0], [20, 0.08], [40, 0.3], [60, 1.0], [80, 6.0], [100, 50.0]];
+    function sliderToPop(pos) {
+      const x = Math.min(100, Math.max(0, pos));
+      for (let i = 1; i < POP_ANCHORS.length; i++) {
+        const [x0, y0] = POP_ANCHORS[i - 1], [x1, y1] = POP_ANCHORS[i];
+        if (x <= x1) {
+          const val = y0 + ((x - x0) / (x1 - x0)) * (y1 - y0);
+          return val < 1 ? Math.round(val * 100) / 100 : val < 10 ? Math.round(val * 10) / 10 : Math.round(val);
+        }
+      }
+      return 50;
+    }
+    function popToSlider(pop) {
+      const y = Math.max(0, pop);
+      if (y >= 50) return 100;
+      for (let i = 1; i < POP_ANCHORS.length; i++) {
+        const [x0, y0] = POP_ANCHORS[i - 1], [x1, y1] = POP_ANCHORS[i];
+        if (y <= y1) return Math.round(x0 + ((y - y0) / (y1 - y0)) * (x1 - x0));
+      }
+      return 0;
+    }
+    function popZoneLabel(pop) {
+      if (pop <= 0.01) return "Глухая местность (никого рядом)";
+      if (pop <= 0.15) return "Единичные дома / кордон";
+      if (pop <= 0.8) return "Редкие дома / дачи";
+      if (pop <= 5) return "Деревня / окраина";
+      if (pop <= 20) return "Посёлок / пригород";
+      return "Город / плотный район";
+    }
+    function updatePopZone(pop) {
+      const el = document.getElementById("popZone");
+      if (el) el.textContent = popZoneLabel(pop);
+    }
+
+    function syncRanges() {
+      document.querySelectorAll(".range[data-for]").forEach((r) => {
+        const inp = document.getElementById(r.dataset.for);
+        if (!inp) return;
+        const n = parseFloat(inp.value);
+        if (!Number.isNaN(n)) r.value = String(Math.min(parseFloat(r.max), Math.max(parseFloat(r.min), n)));
+        paintRange(r);
+      });
+      const pr = document.getElementById("popRange");
+      if (pr) {
+        const n = parseFloat(document.getElementById("population").value);
+        const safe = Number.isNaN(n) ? 0 : Math.max(0, n);
+        pr.value = String(popToSlider(safe));
+        paintRange(pr);
+        updatePopZone(safe);
+      }
+    }
+
+    function updateHistoryMeta() {
+      const r5 = document.getElementById("rain_5d_mm").value || "0";
+      const t5 = document.getElementById("temp_5d_c").value || "—";
+      const h5 = document.getElementById("humidity_5d_min").value || "—";
+      const w5 = document.getElementById("wind_5d_mean").value || "—";
+      document.getElementById("historySummary").textContent = `${r5} мм · ${t5}°C · ${h5}% · ${w5} м/с`;
+    }
+
+    function scheduleLive() {
+      if (!document.getElementById("liveMode").checked) return;
+      clearTimeout(liveTimer);
+      liveTimer = setTimeout(() => predict(""), 220);
+    }
+
+    document.querySelectorAll(".range[data-for]").forEach((r) => {
+      const inp = document.getElementById(r.dataset.for);
+      r.addEventListener("input", () => {
+        inp.value = r.value;
+        paintRange(r);
+        updateHistoryMeta();
+        scheduleLive();
+      });
+      inp.addEventListener("input", () => {
+        const n = parseFloat(inp.value);
+        if (!Number.isNaN(n)) {
+          r.value = String(Math.min(parseFloat(r.max), Math.max(parseFloat(r.min), n)));
+          paintRange(r);
+        }
+        updateHistoryMeta();
+        scheduleLive();
+      });
+    });
+
+    const popRangeEl = document.getElementById("popRange");
+    const popInputEl = document.getElementById("population");
+    if (popRangeEl && popInputEl) {
+      popRangeEl.addEventListener("input", () => {
+        const val = sliderToPop(parseFloat(popRangeEl.value));
+        popInputEl.value = String(val);
+        paintRange(popRangeEl);
+        updatePopZone(val);
+        scheduleLive();
+      });
+      popInputEl.addEventListener("input", () => {
+        const n = parseFloat(popInputEl.value);
+        if (!Number.isNaN(n)) {
+          const safe = Math.max(0, n);
+          popRangeEl.value = String(popToSlider(safe));
+          paintRange(popRangeEl);
+          updatePopZone(safe);
+        }
+        scheduleLive();
+      });
+    }
+
+    ["land_cover_code", "fire_stations_10km"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", scheduleLive);
+    });
+
+    /* === ВКЛАДКИ === */
+    function switchTab(name) {
+      const isP = name === "predict";
+      document.getElementById("tab-predict").classList.toggle("active", isP);
+      document.getElementById("tab-monitor").classList.toggle("active", !isP);
+      document.getElementById("view-predict").hidden = !isP;
+      document.getElementById("view-monitor").hidden = isP;
+      if (!isP) loadMonitoring();
+    }
+    document.getElementById("tab-predict").addEventListener("click", () => switchTab("predict"));
+    document.getElementById("tab-monitor").addEventListener("click", () => switchTab("monitor"));
+    document.getElementById("refreshMonitor").addEventListener("click", loadMonitoring);
+
+    /* === API === */
+    function clearErrors() {
+      document.getElementById("errorBanner").hidden = true;
+      document.querySelectorAll(".tile.is-invalid").forEach((t) => t.classList.remove("is-invalid"));
+      document.querySelectorAll(".err").forEach((e) => { e.textContent = ""; e.classList.remove("show"); });
+    }
+
+    function showErrors(fields) {
+      const banner = document.getElementById("errorBanner");
+      banner.textContent = "Проверьте выделенные поля — часть значений некорректна.";
+      banner.hidden = false;
+      const hKeys = ["rain_5d_mm", "temp_5d_c", "humidity_5d_min", "wind_5d_mean"];
+      let needOpen = false;
+      Object.entries(fields || {}).forEach(([k, msg]) => {
+        const inp = document.getElementById(k);
+        const err = document.getElementById("err-" + k);
+        if (inp) inp.closest(".tile")?.classList.add("is-invalid");
+        if (err) { err.textContent = msg; err.classList.add("show"); }
+        if (hKeys.includes(k)) needOpen = true;
+      });
+      if (needOpen) document.getElementById("historyDetails").open = true;
+    }
+
+    function readPayload() {
+      const out = {};
+      FIELDS.forEach((id) => {
+        const v = document.getElementById(id).value;
+        out[id] = id === "fire_stations_10km" && String(v).trim() === "" ? null : v;
+      });
+      return out;
+    }
+
+    function fillForm(p) {
+      Object.entries(p).forEach(([k, v]) => {
+        const el = document.getElementById(k);
+        if (el) el.value = v === null || v === undefined ? "" : v;
+      });
+      syncRanges();
+      updateHistoryMeta();
+    }
+
+    function animatePct(target) {
+      if (animFrame) cancelAnimationFrame(animFrame);
+      const start = currentPct;
+      const t0 = performance.now();
+      const dur = 480;
+      function step(now) {
+        const p = Math.min(1, (now - t0) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const val = start + (target - start) * eased;
+        document.getElementById("orbPct").textContent = Math.round(val) + "%";
+        if (p < 1) animFrame = requestAnimationFrame(step);
+        else currentPct = target;
+      }
+      animFrame = requestAnimationFrame(step);
+    }
+
+    function render(res, note = "") {
+      lastRequestId = res.request_id || null;
+      document.body.dataset.risk = res.risk_level;
+
+      const pct = Math.max(0, Math.min(100, res.probability_pct));
+      animatePct(pct);
+      document.getElementById("dialArc").style.strokeDashoffset = String(CIRC * (1 - pct / 100));
+      document.getElementById("riskLabel").textContent = res.risk_label;
+      document.getElementById("advice").textContent = res.recommendation;
+      document.getElementById("fbMsg").hidden = true;
+
+      const pNote = document.getElementById("presetNote");
+      if (note) { pNote.textContent = note; pNote.hidden = false; }
+      else pNote.hidden = true;
+
+      const area = document.getElementById("factorsArea");
+      area.innerHTML = "";
+      const factors = res.factors || [];
+      const maxAbs = Math.max(...factors.map((f) => Math.abs(f.weight || 0)), 0.1);
+      const makeGroup = (title, items, dir) => {
+        const g = document.createElement("div");
+        g.className = "factor-group";
+        g.innerHTML = `<div class="factor-group-title ${dir}">${title} (${items.length})</div>`;
+        const ul = document.createElement("ul");
+        ul.className = "factors";
+        items.forEach((f) => {
+          const absW = Math.abs(f.weight || 0);
+          const w = Math.max(6, Math.round((absW / maxAbs) * 100));
+          const sign = dir === "down" ? "−" : "+";
+          const li = document.createElement("li");
+          li.className = "factor-row";
+          li.innerHTML = `
+            <div class="factor-head">
+              <span>${f.label}</span>
+              <span class="factor-tag ${dir}">${sign}${absW.toFixed(2)}</span>
+            </div>
+            <div class="factor-track"><div class="factor-fill ${dir}" style="width:${w}%"></div></div>
+          `;
+          ul.appendChild(li);
+        });
+        g.appendChild(ul);
+        return g;
+      };
+      if (!factors.length) {
+        area.innerHTML = '<p class="factors-note">Явно выраженных факторов нет — значения близки к среднему по выборке.</p>';
+      } else {
+        const up = factors.filter((f) => f.direction === "up");
+        const down = factors.filter((f) => f.direction === "down");
+        const body = document.createElement("div");
+        body.className = "factors-groups";
+        if (up.length) body.appendChild(makeGroup("Повышают риск", up, "up"));
+        if (down.length) body.appendChild(makeGroup("Снижают риск", down, "down"));
+        if (pct < 10) {
+          const note = document.createElement("p");
+          note.className = "factors-note";
+          note.textContent = `Общий риск ниже 10% (${Math.round(pct)}%) — существенной угрозы нет, факторы скрыты.`;
+          area.appendChild(note);
+          const det = document.createElement("details");
+          det.className = "factors-details";
+          det.innerHTML = `<summary>Показать разбор всех признаков (${factors.length})</summary>`;
+          det.appendChild(body);
+          area.appendChild(det);
+        } else {
+          area.appendChild(body);
+        }
+      }
+
+      document.getElementById("telVersion").textContent = `model: ${res.model_version}`;
+      document.getElementById("telLatency").textContent = `${res.latency_ms} ms`;
+    }
+
+    async function predict(note = "") {
+      clearErrors();
+      try {
+        const resp = await fetch("/api/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(readPayload()),
+        });
+        const data = await resp.json();
+        if (resp.status === 400 && data.fields) { showErrors(data.fields); return; }
+        if (!resp.ok) {
+          const b = document.getElementById("errorBanner");
+          b.textContent = data.message || "Ошибка оценки.";
+          b.hidden = false;
+          return;
+        }
+        render(data, note);
+      } catch {
+        const b = document.getElementById("errorBanner");
+        b.textContent = "Нет связи с сервером — проверь, что main.py запущен.";
+        b.hidden = false;
+      }
+    }
+
+    document.getElementById("fireForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      predict("");
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      clearErrors();
+      document.getElementById("fireForm").reset();
+      syncRanges();
+      updateHistoryMeta();
+      predict("");
+    });
+
+    document.querySelectorAll(".preset[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.preset;
+        clearErrors();
+        if (id === "bad") {
+          fillForm({ temp_max_c: 10, temp_min_c: 22, humidity_min: 140, wind_speed: 35, rain_today_mm: 20, rain_5d_mm: 3 });
+          predict("");
+          return;
+        }
+        const p = presetsById[id];
+        if (!p) return;
+        fillForm(p.payload);
+        const out = p.meta.actual_large ? "стал крупным" : "потушили малым";
+        predict(`Реальный пожар 2020 (${p.meta.date}): ${p.meta.actual_size_acres} акров — ${out}`);
+      });
+    });
+
+    document.querySelectorAll(".fb-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (!lastRequestId) return;
+        const actual = Number(btn.dataset.feedback);
+        const msg = document.getElementById("fbMsg");
+        try {
+          const resp = await fetch("/api/feedback", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ request_id: lastRequestId, actual }),
+          });
+          msg.textContent = resp.ok ? `Сохранено: ${actual ? "крупный" : "малый"}.` : "Не удалось сохранить.";
+          msg.hidden = false;
+        } catch {
+          msg.textContent = "Ошибка сети.";
+          msg.hidden = false;
+        }
+      });
+    });
+
+    document.getElementById("retrainBtn").addEventListener("click", async () => {
+      const note = document.getElementById("retrainNote");
+      try {
+        const r = await fetch("/api/retrain", { method: "POST" });
+        const d = await r.json();
+        note.textContent = `HTTP ${r.status}: ${d.message}`;
+        note.hidden = false;
+      } catch {
+        note.textContent = "Нет связи с сервером.";
+        note.hidden = false;
+      }
+    });
+
+    async function loadMonitoring() {
+      try {
+        const r = await fetch("/api/monitoring/summary");
+        if (!r.ok) return;
+        const s = await r.json();
+        document.getElementById("k-total").textContent = s.total_requests;
+        document.getElementById("k-err").textContent = `ошибок ввода: ${s.validation_errors}`;
+        document.getElementById("k-fb").textContent = `${s.feedback_share_pct}%`;
+        document.getElementById("k-fb-sub").textContent = `${s.feedback_count} из ${s.total_requests}`;
+        document.getElementById("k-high").textContent = `${s.high_risk_share_pct}%`;
+        document.getElementById("k-mean").textContent = s.mean_pred_pct !== null ? `ср. прогноз: ${s.mean_pred_pct}%` : "ср. прогноз: —";
+        document.getElementById("k-rec").textContent = s.recall_pct !== null ? `${s.recall_pct}%` : "—";
+        document.getElementById("k-prec").textContent = s.precision_pct !== null ? `точность: ${s.precision_pct}%` : "точность: —";
+        document.getElementById("k-gap").textContent = s.calibration_gap_pp !== null ? `${s.actual_rate_pct}% / ${s.labeled_mean_pred_pct}%` : "—";
+        document.getElementById("k-gap-sub").textContent = s.calibration_gap_pp !== null ? `разрыв: ${s.calibration_gap_pp > 0 ? "+" : ""}${s.calibration_gap_pp} п.п.` : "нужны отметки";
+        document.getElementById("k-lat").textContent = s.latency_p95_ms !== null ? `${s.latency_p95_ms} мс` : "—";
+        document.getElementById("k-lat-sub").textContent = s.latency_avg_ms !== null ? `в среднем: ${s.latency_avg_ms} мс` : "в среднем: —";
+
+        const tb = document.getElementById("recentBody");
+        tb.innerHTML = "";
+        if (!s.recent || !s.recent.length) {
+          tb.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--subtle);padding:20px 0;">Пока пусто.</td></tr>';
+        } else {
+          s.recent.forEach((row) => {
+            const out = row.actual === 1 ? '<span class="t-pill t-high">крупный</span>' : row.actual === 0 ? '<span class="t-pill t-low">малый</span>' : '<span class="t-pill t-pending">ожидает</span>';
+            const tr = document.createElement("tr");
+            tr.innerHTML = `<td>${row.time}</td><td>${row.land_cover}</td><td>${row.temp_max_c}°C · ${row.humidity_min}%</td><td><span class="t-pill t-${row.risk_level}">${Math.round(row.probability_pct)}%</span></td><td>${out}</td>`;
+            tb.appendChild(tr);
+          });
+        }
+        const gl = document.getElementById("gapsList");
+        gl.innerHTML = "";
+        (s.honest_gaps || []).forEach((g) => {
+          const li = document.createElement("li");
+          li.innerHTML = `<strong>${g.title}</strong><span>${g.description}</span>`;
+          gl.appendChild(li);
+        });
+      } catch {}
+    }
+
+    async function init() {
+      syncRanges();
+      updateHistoryMeta();
+      try {
+        const r = await fetch("/api/presets");
+        if (r.ok) {
+          (await r.json()).forEach((p) => (presetsById[p.id] = p));
+          if (presetsById.danger) {
+            fillForm(presetsById.danger.payload);
+            const m = presetsById.danger.meta;
+            await predict(`Реальный пожар 2020 (${m.date}): ${m.actual_size_acres} акров — ${m.actual_large ? "стал крупным" : "потушили малым"}`);
+            return;
+          }
+        }
+      } catch {}
+      predict("");
+    }
+    init();
+  </script>
+</body>
+</html>

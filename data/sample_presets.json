@@ -1,0 +1,77 @@
+[
+  {
+    "id": "calm",
+    "label": "Спокойный случай",
+    "meta": {
+      "date": "2020-03-12",
+      "actual_size_acres": 0.1,
+      "actual_large": 0
+    },
+    "payload": {
+      "temp_max_c": 15.1,
+      "temp_min_c": 9.6,
+      "humidity_min": 63.4,
+      "wind_speed": 3.5,
+      "rain_today_mm": 34.9,
+      "rain_5d_mm": 50.4,
+      "temp_5d_c": 16.1,
+      "humidity_5d_min": 59.3,
+      "wind_5d_mean": 4.1,
+      "elevation_m": 431,
+      "slope_deg": 1.0,
+      "population": 23.7,
+      "fire_stations_10km": 12,
+      "land_cover_code": "22"
+    }
+  },
+  {
+    "id": "medium",
+    "label": "Пограничный случай",
+    "meta": {
+      "date": "2020-04-17",
+      "actual_size_acres": 2.9,
+      "actual_large": 0
+    },
+    "payload": {
+      "temp_max_c": 22.7,
+      "temp_min_c": 8.6,
+      "humidity_min": 30.0,
+      "wind_speed": 4.7,
+      "rain_today_mm": 0.0,
+      "rain_5d_mm": 7.2,
+      "temp_5d_c": 20.0,
+      "humidity_5d_min": 36.7,
+      "wind_5d_mean": 4.5,
+      "elevation_m": 37,
+      "slope_deg": 0.0,
+      "population": 0.1,
+      "fire_stations_10km": 7,
+      "land_cover_code": "42"
+    }
+  },
+  {
+    "id": "danger",
+    "label": "Опасный случай",
+    "meta": {
+      "date": "2020-09-02",
+      "actual_size_acres": 52010.0,
+      "actual_large": 1
+    },
+    "payload": {
+      "temp_max_c": 34.1,
+      "temp_min_c": 3.0,
+      "humidity_min": 8.2,
+      "wind_speed": 7.4,
+      "rain_today_mm": 0.0,
+      "rain_5d_mm": 0.0,
+      "temp_5d_c": 28.2,
+      "humidity_5d_min": 12.7,
+      "wind_5d_mean": 4.5,
+      "elevation_m": 1093,
+      "slope_deg": 3.0,
+      "population": 0.0,
+      "fire_stations_10km": null,
+      "land_cover_code": "71"
+    }
+  }
+]
