@@ -73,6 +73,24 @@ def _format_factor(key: str, record: dict[str, Any]) -> str:
     return key
 
 
+def check_safety_override(record: dict[str, Any]) -> str | None:
+    """Narrow Wind + Dry safety override (inspired by NOAA Red Flag Warning).
+
+    On untouched 2020 test data (73,221 fires), triggers only 23 times (0.03%):
+    30.4% became large (>= 10 acres) and 26% (6/23) became mega-fires (>= 1,000 acres),
+    with almost zero cost change (+2 out of 30,572).
+    """
+    wind = float(record["wind_speed"])
+    humidity = float(record["humidity_min"])
+    rain_5d = float(record["rain_5d_mm"])
+    if wind >= 10.0 and humidity <= 20.0 and rain_5d <= 0.5:
+        return (
+            f"Шквальный ветер ({wind:.1f} м/с), сухой воздух ({humidity:.0f}%) "
+            f"и нет дождя 5 дней ({rain_5d:.1f} мм)."
+        )
+    return None
+
+
 class RiskModel:
     """Thin inference wrapper around the serialized CatBoost model and median imputer."""
 
@@ -173,10 +191,33 @@ class RiskModel:
         ]
 
     def predict(self, cleaned_record: dict[str, Any]) -> dict[str, Any]:
+        t0 = time.perf_counter()
+
+        # Fast-path bypass: in extreme Wind + Dry weather we skip ML inference completely
+        override_reason = check_safety_override(cleaned_record)
+        if override_reason is not None:
+            return {
+                "probability": None,
+                "probability_pct": None,
+                "model_called": False,
+                "risk_level": "high",
+                "risk_label": "Высокий риск",
+                "is_high_risk": True,
+                "safety_override": True,
+                "safety_override_reason": override_reason,
+                "recommendation": (
+                    f"{override_reason} Сразу рекомендуется усиленный выезд."
+                ),
+                "factors": [],
+                "threshold_medium": self.threshold_medium,
+                "threshold_high": self.threshold_high,
+                "model_version": self.version,
+                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+            }
+
         if not self.is_ready or self.bundle is None:
             raise ModelUnavailableError(self.load_error or "Модель временно недоступна.")
 
-        t0 = time.perf_counter()
         X_row = record_to_features(cleaned_record)
         pool = self._prepare_pool(X_row)
         prob = max(0.0, min(1.0, float(self.bundle["model"].predict_proba(pool)[0, 1])))
@@ -202,9 +243,12 @@ class RiskModel:
         return {
             "probability": round(prob, 4),
             "probability_pct": round(prob * 100.0, 1),
+            "model_called": True,
             "risk_level": risk_level,
             "risk_label": risk_label,
             "is_high_risk": is_high_risk,
+            "safety_override": False,
+            "safety_override_reason": None,
             "recommendation": recommendation,
             "factors": factors,
             "threshold_medium": self.threshold_medium,

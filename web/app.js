@@ -342,8 +342,10 @@ function renderResult(res, metaText = "") {
 
   resultPanel.className = `panel result-panel risk-${res.risk_level}`;
 
-  const pct = Math.max(0, Math.min(100, res.probability_pct));
-  document.getElementById("scoreNumber").textContent = Math.round(pct) + "%";
+  const isBypass = res.probability_pct === null || res.probability_pct === undefined;
+  const pct = isBypass ? 100 : Math.max(0, Math.min(100, res.probability_pct));
+  document.getElementById("scoreNumber").textContent = isBypass ? "!" : Math.round(pct) + "%";
+  document.querySelector(".gauge-label").textContent = isBypass ? "в обход модели" : "риск крупного";
 
   const badge = document.getElementById("riskBadge");
   badge.className = "status-pill " + res.risk_level;
@@ -354,6 +356,7 @@ function renderResult(res, metaText = "") {
   arc.style.strokeDashoffset = String(GAUGE_CIRCUMFERENCE * (1 - pct / 100));
 
   document.getElementById("adviceText").textContent = res.recommendation;
+  document.getElementById("overridePill").hidden = !res.safety_override;
 
   if (metaText) {
     presetMeta.textContent = metaText;
@@ -362,7 +365,13 @@ function renderResult(res, metaText = "") {
     presetMeta.hidden = true;
   }
 
-  renderFactors(document.getElementById("factorsArea"), res.factors || [], pct);
+  const factorsSection = document.getElementById("factorsSection");
+  if (isBypass) {
+    factorsSection.hidden = true;
+  } else {
+    factorsSection.hidden = false;
+    renderFactors(document.getElementById("factorsArea"), res.factors || [], pct);
+  }
 }
 
 async function submitPrediction(metaText = "") {
@@ -528,12 +537,16 @@ async function loadMonitoring() {
             : row.actual === 0
             ? '<span class="pill low">малый</span>'
             : '<span class="pill pending">ожидает</span>';
+        const probText =
+          row.probability_pct === null || row.probability_pct === undefined
+            ? "правило"
+            : `${Math.round(row.probability_pct)}%`;
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td>${row.time}</td>
           <td>${row.land_cover}</td>
           <td>${row.temp_max_c} °C · ${row.humidity_min}%</td>
-          <td><span class="pill ${row.risk_level}">${Math.round(row.probability_pct)}%</span></td>
+          <td><span class="pill ${row.risk_level}">${probText}</span></td>
           <td>${pill}</td>
         `;
         tbody.appendChild(tr);

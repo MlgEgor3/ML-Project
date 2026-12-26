@@ -709,6 +709,18 @@ h1 {
   margin-bottom: 14px;
 }
 
+.override-pill {
+  background: var(--red-soft);
+  border: 1px solid var(--red-border);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #963326;
+  text-align: center;
+  margin-bottom: 10px;
+}
+
 .divider {
   height: 1px;
   background: var(--border);

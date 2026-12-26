@@ -1048,9 +1048,11 @@
           <p id="advice" class="advice">Подвигай ползунки или нажми на пример сверху.</p>
           <div id="presetNote" class="preset-note" hidden></div>
 
-          <div class="divider"></div>
-          <div class="kicker" style="margin-bottom: 10px;">Факторы риска (ShapValues)</div>
-          <div id="factorsArea"></div>
+          <div id="factorsSection">
+            <div class="divider"></div>
+            <div class="kicker" style="margin-bottom: 10px;">Факторы риска (ShapValues)</div>
+            <div id="factorsArea"></div>
+          </div>
 
           <div class="divider"></div>
           <div class="kicker" style="text-align:center;">Обратная связь</div>
@@ -1381,8 +1383,15 @@
       lastRequestId = res.request_id || null;
       document.body.dataset.risk = res.risk_level;
 
-      const pct = Math.max(0, Math.min(100, res.probability_pct));
-      animatePct(pct);
+      const isBypass = res.probability_pct === null || res.probability_pct === undefined;
+      const pct = isBypass ? 100 : Math.max(0, Math.min(100, res.probability_pct));
+      if (isBypass) {
+        if (animFrame) cancelAnimationFrame(animFrame);
+        document.getElementById("orbPct").textContent = "!";
+      } else {
+        animatePct(pct);
+      }
+      document.querySelector(".orb-sub").textContent = isBypass ? "в обход модели" : "риск 10+ акров";
       document.getElementById("dialArc").style.strokeDashoffset = String(CIRC * (1 - pct / 100));
       document.getElementById("riskLabel").textContent = res.risk_label;
       document.getElementById("advice").textContent = res.recommendation;
@@ -1420,7 +1429,10 @@
         g.appendChild(ul);
         return g;
       };
-      if (!factors.length) {
+      document.getElementById("factorsSection").hidden = isBypass;
+      if (isBypass) {
+        // факторы не показываем — модель не запускалась
+      } else if (!factors.length) {
         area.innerHTML = '<p class="factors-note">Явно выраженных факторов нет — значения близки к среднему по выборке.</p>';
       } else {
         const up = factors.filter((f) => f.direction === "up");
@@ -1561,7 +1573,8 @@
           s.recent.forEach((row) => {
             const out = row.actual === 1 ? '<span class="t-pill t-high">крупный</span>' : row.actual === 0 ? '<span class="t-pill t-low">малый</span>' : '<span class="t-pill t-pending">ожидает</span>';
             const tr = document.createElement("tr");
-            tr.innerHTML = `<td>${row.time}</td><td>${row.land_cover}</td><td>${row.temp_max_c}°C · ${row.humidity_min}%</td><td><span class="t-pill t-${row.risk_level}">${Math.round(row.probability_pct)}%</span></td><td>${out}</td>`;
+            const pTxt = row.probability_pct === null || row.probability_pct === undefined ? "правило" : `${Math.round(row.probability_pct)}%`;
+            tr.innerHTML = `<td>${row.time}</td><td>${row.land_cover}</td><td>${row.temp_max_c}°C · ${row.humidity_min}%</td><td><span class="t-pill t-${row.risk_level}">${pTxt}</span></td><td>${out}</td>`;
             tb.appendChild(tr);
           });
         }

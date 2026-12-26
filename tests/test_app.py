@@ -87,7 +87,24 @@ class TestWildfireAPI(unittest.TestCase):
         self.assertTrue(0.0 <= data["probability"] <= 1.0)
         self.assertIn(data["risk_level"], ("low", "medium", "high"))
         self.assertTrue(len(data["factors"]) >= 1)
+        self.assertIn("safety_override", data)
         self.assertGreaterEqual(data["latency_ms"], 0.0)
+
+    def test_safety_override_wind_and_dry(self) -> None:
+        extreme = dict(VALID_PAYLOAD, wind_speed=12.0, humidity_min=10.0, rain_today_mm=0.0, rain_5d_mm=0.0, population=25.0)
+        status, data = self._request("POST", "/api/predict", extreme)
+        self.assertEqual(status, 200)
+        self.assertTrue(data["safety_override"])
+        self.assertFalse(data["model_called"])
+        self.assertIsNone(data["probability"])
+        self.assertEqual(data["factors"], [])
+        self.assertEqual(data["risk_level"], "high")
+        self.assertTrue(data["is_high_risk"])
+
+        # Monitoring summary must handle null probability from bypassed predictions cleanly
+        st_m, summary = self._request("GET", "/api/monitoring/summary")
+        self.assertEqual(st_m, 200)
+        self.assertEqual(summary["override_count"], 1)
 
     def test_predict_validation_error_400(self) -> None:
         bad = dict(VALID_PAYLOAD)
