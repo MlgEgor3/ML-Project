@@ -65,8 +65,10 @@ def _format_factor(key: str, record: dict[str, Any]) -> str:
         return f"Населённость рядом: {pop:.2f} ч/км²"
     if key in ("fire_stations_log", "fire_stations_missing"):
         st = record.get("fire_stations_10km")
-        if st is None or st == 0:
+        if st is None:
             return "Нет данных о пожарных станциях в 10 км"
+        if st <= 0:
+            return "Нет пожарных станций в 10 км"
         return f"Пожарных станций в 10 км: {int(round(st))}"
     if key == CAT_FEATURE:
         return f"Местность: {LAND_COVER_LABELS.get(record['land_cover_code'], record['land_cover_code']).lower()}"

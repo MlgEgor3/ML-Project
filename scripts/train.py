@@ -165,7 +165,7 @@ def build_error_cases(raw_test: pd.DataFrame, X_test: pd.DataFrame, y_test: np.n
     return out
 
 
-def main() -> None:
+def main(rebuild_presets: bool = False) -> None:
     if not DATA_FILE.exists():
         raise FileNotFoundError(f"Dataset not found: {DATA_FILE}")
 
@@ -247,9 +247,12 @@ def main() -> None:
     joblib.dump(bundle, MODEL_FILE, compress=3)
     print(f"\nSaved model: {MODEL_FILE} ({MODEL_FILE.stat().st_size / 1e3:.1f} KB)")
 
-    presets = build_presets(test_raw, X_test, y_test, probs_test)
-    PRESETS_FILE.write_text(json.dumps(presets, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Saved {len(presets)} presets: {PRESETS_FILE}")
+    if rebuild_presets or not PRESETS_FILE.exists():
+        presets = build_presets(test_raw, X_test, y_test, probs_test)
+        PRESETS_FILE.write_text(json.dumps(presets, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"Saved {len(presets)} presets: {PRESETS_FILE}")
+    else:
+        print(f"Keeping existing curated presets: {PRESETS_FILE} (pass --rebuild-presets to overwrite)")
 
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -279,4 +282,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--rebuild-presets", action="store_true", help="Overwrite data/sample_presets.json")
+    args = parser.parse_args()
+    main(rebuild_presets=args.rebuild_presets)

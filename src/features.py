@@ -88,8 +88,11 @@ def _build_derived_row(
 ) -> dict[str, Any]:
     t_pos = max(temp_max_c, 0.0)
     h_clip = min(max(humidity_min, 0.0), 100.0)
-    stations_missing = 1.0 if fire_stations_10km is None else 0.0
-    stations_val = 0.0 if fire_stations_10km is None else max(fire_stations_10km, 0.0)
+    # In FPA FOD raw data, 0 stations are stored as NaN (min non-null is 1.0),
+    # so map both None and 0 to the exact (missing=1.0, log=0.0) branch seen in training.
+    no_station = fire_stations_10km is None or fire_stations_10km <= 0
+    stations_missing = 1.0 if no_station else 0.0
+    stations_val = 0.0 if no_station else float(fire_stations_10km)
 
     return {
         "temp_max_c": temp_max_c,
