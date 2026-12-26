@@ -1,1 +1,1 @@
-"""Wildfire Risk Radar application package."""
+"""EmberWatch application package."""

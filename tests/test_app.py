@@ -1,4 +1,4 @@
-"""Automated unit and HTTP contract tests for the CatBoost Wildfire Risk Radar."""
+"""Automated unit and HTTP contract tests for EmberWatch."""
 from __future__ import annotations
 
 import json
@@ -141,17 +141,12 @@ class TestWildfireAPI(unittest.TestCase):
         self.assertEqual(fb["status"], "saved")
         self.assertEqual(fb["summary"]["feedback_count"], 1)
         self.assertEqual(fb["summary"]["actual_rate_pct"], 100.0)
-        self.assertEqual(fb["summary"]["drift_status"], "not_implemented")
+        self.assertEqual(fb["summary"]["feedback_share_pct"], 100.0)
 
     def test_feedback_unknown_request_404(self) -> None:
         status, data = self._request("POST", "/api/feedback", {"request_id": "req_missing", "actual": 0})
         self.assertEqual(status, 404)
         self.assertEqual(data["error"], "not_found")
-
-    def test_retrain_stub_501(self) -> None:
-        status, data = self._request("POST", "/api/retrain", {})
-        self.assertEqual(status, 501)
-        self.assertEqual(data["error"], "not_implemented")
 
     def test_presets_endpoint(self) -> None:
         status, presets = self._request("GET", "/api/presets")

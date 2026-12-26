@@ -480,86 +480,133 @@ document.querySelectorAll(".fb-btn").forEach((btn) => {
   });
 });
 
-document.getElementById("retrainBtn").addEventListener("click", async () => {
-  const note = document.getElementById("retrainNote");
-  try {
-    const resp = await fetch("/api/retrain", { method: "POST" });
-    const data = await resp.json();
-    note.textContent = `Ответ сервера (${resp.status}): ${data.message}`;
-    note.hidden = false;
-  } catch (err) {
-    note.textContent = "Нет связи с сервером.";
-    note.hidden = false;
-  }
-});
-
 async function loadMonitoring() {
   try {
     const resp = await fetch("/api/monitoring/summary");
     if (!resp.ok) return;
     const s = await resp.json();
 
-    document.getElementById("kpi-total").textContent = s.total_requests;
-    document.getElementById("kpi-errors").textContent = `ошибок ввода: ${s.validation_errors}`;
+    const dot = document.getElementById("monStatusDot");
+    const statusText = document.getElementById("monStatusText");
+    const headline = document.getElementById("monHeadline");
+    const overrideBadge = document.getElementById("monOverrideBadge");
+
+    if (s.total_requests === 0) {
+      dot.className = "mon-dot idle";
+      statusText.textContent = "Ожидает данных";
+      headline.textContent = "Журнал пуст — сделай первую оценку на главной вкладке.";
+    } else if (s.calibration_gap_pp !== null && Math.abs(s.calibration_gap_pp) >= 10) {
+      dot.className = "mon-dot warn";
+      statusText.textContent = "Есть расхождение";
+      headline.textContent = `Оценок: ${s.total_requests} · с исходом: ${s.feedback_count} · ср. прогноз: ${s.mean_pred_pct ?? "—"}%`;
+    } else {
+      dot.className = "mon-dot ok";
+      statusText.textContent = "Модель работает";
+      headline.textContent = `Оценок: ${s.total_requests} · с исходом: ${s.feedback_count} · ср. прогноз: ${s.mean_pred_pct ?? "—"}%`;
+    }
+
+    if (s.override_count > 0) {
+      overrideBadge.textContent = `обходов Wind+Dry: ${s.override_count}`;
+      overrideBadge.hidden = false;
+    } else {
+      overrideBadge.hidden = true;
+    }
+
     document.getElementById("kpi-feedback").textContent = `${s.feedback_share_pct}%`;
-    document.getElementById("kpi-feedback-sub").textContent = `${s.feedback_count} из ${s.total_requests}`;
-    document.getElementById("kpi-high").textContent = `${s.high_risk_share_pct}%`;
-    document.getElementById("kpi-mean-pred").textContent =
-      s.mean_pred_pct !== null ? `ср. прогноз: ${s.mean_pred_pct}%` : "ср. прогноз: —";
-    document.getElementById("kpi-recall").textContent = s.recall_pct !== null ? `${s.recall_pct}%` : "—";
-    document.getElementById("kpi-precision").textContent =
-      s.precision_pct !== null
-        ? `точность: ${s.precision_pct}% (TP ${s.tp}, FN ${s.fn}, FP ${s.fp})`
-        : "точность: —";
+    document.getElementById("kpi-feedback-sub").textContent = `${s.feedback_count} из ${s.total_requests} оценок`;
+    document.getElementById("barFeedback").style.width = `${Math.min(100, Math.max(0, s.feedback_share_pct))}%`;
 
     if (s.calibration_gap_pp !== null) {
       const sign = s.calibration_gap_pp > 0 ? "+" : "";
-      document.getElementById("kpi-gap").textContent = `${s.actual_rate_pct}% / ${s.labeled_mean_pred_pct}%`;
-      document.getElementById("kpi-gap-sub").textContent = `разрыв: ${sign}${s.calibration_gap_pp} п.п.`;
+      document.getElementById("kpi-gap").textContent = `${sign}${s.calibration_gap_pp} п.п.`;
+      document.getElementById("kpi-gap-sub").textContent =
+        Math.abs(s.calibration_gap_pp) >= 10 ? "заметный сдвиг — стоит проверить модель" : "разрыв в норме";
+      document.getElementById("lblActual").textContent = `${s.actual_rate_pct}%`;
+      document.getElementById("lblPred").textContent = `${s.labeled_mean_pred_pct}%`;
+      document.getElementById("barActual").style.width = `${Math.min(100, Math.max(2, s.actual_rate_pct))}%`;
+      document.getElementById("barPred").style.width = `${Math.min(100, Math.max(2, s.labeled_mean_pred_pct))}%`;
     } else {
       document.getElementById("kpi-gap").textContent = "—";
-      document.getElementById("kpi-gap-sub").textContent = "нужны отметки";
+      document.getElementById("kpi-gap-sub").textContent = "нужны отметки исходов";
+      document.getElementById("lblActual").textContent = "—";
+      document.getElementById("lblPred").textContent = "—";
+      document.getElementById("barActual").style.width = "0%";
+      document.getElementById("barPred").style.width = "0%";
     }
 
+    document.getElementById("kpi-recall").textContent = s.recall_pct !== null ? `${s.recall_pct}%` : "—";
+    document.getElementById("kpi-precision").textContent = s.precision_pct !== null ? `${s.precision_pct}%` : "—";
+    document.getElementById("kpi-errors").textContent = s.validation_errors;
+    document.getElementById("kpi-high").textContent = `тревог: ${s.high_risk_share_pct}%`;
     document.getElementById("kpi-latency").textContent = s.latency_p95_ms !== null ? `${s.latency_p95_ms} мс` : "—";
     document.getElementById("kpi-latency-sub").textContent =
       s.latency_avg_ms !== null ? `в среднем: ${s.latency_avg_ms} мс` : "в среднем: —";
 
-    const tbody = document.getElementById("recentTableBody");
-    tbody.innerHTML = "";
-    if (!s.recent || s.recent.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" class="table-empty">Пока нет сохранённых оценок.</td></tr>';
+    document.getElementById("cm-tp").textContent = s.tp ?? 0;
+    document.getElementById("cm-fn").textContent = s.fn ?? 0;
+    document.getElementById("cm-fp").textContent = s.fp ?? 0;
+    document.getElementById("cm-tn").textContent = s.tn ?? 0;
+
+    const feed = document.getElementById("recentFeed");
+    const feedCount = document.getElementById("monFeedCount");
+    const rows = s.recent || [];
+    feedCount.textContent = String(rows.length);
+    feed.innerHTML = "";
+
+    if (!rows.length) {
+      feed.innerHTML = '<div class="mon-empty">Журнал пуст — сделай оценку на главной вкладке.</div>';
     } else {
-      s.recent.forEach((row) => {
-        const pill =
+      rows.forEach((row) => {
+        const isRule = row.probability_pct === null || row.probability_pct === undefined;
+        const scoreText = isRule ? "правило" : `${Math.round(row.probability_pct)}%`;
+        const scoreClass = isRule ? "mon-ev-score rule" : "mon-ev-score";
+        const actionHtml =
           row.actual === 1
             ? '<span class="pill high">крупный</span>'
             : row.actual === 0
             ? '<span class="pill low">малый</span>'
-            : '<span class="pill pending">ожидает</span>';
-        const probText =
-          row.probability_pct === null || row.probability_pct === undefined
-            ? "правило"
-            : `${Math.round(row.probability_pct)}%`;
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td>${row.time}</td>
-          <td>${row.land_cover}</td>
-          <td>${row.temp_max_c} °C · ${row.humidity_min}%</td>
-          <td><span class="pill ${row.risk_level}">${probText}</span></td>
-          <td>${pill}</td>
+            : `<div class="mon-ev-actions">
+                 <button class="mon-fb-btn big" type="button" data-rid="${row.request_id}" data-actual="1">Крупный</button>
+                 <button class="mon-fb-btn small" type="button" data-rid="${row.request_id}" data-actual="0">Малый</button>
+               </div>`;
+
+        const card = document.createElement("div");
+        card.className = `mon-event ${row.risk_level}`;
+        card.innerHTML = `
+          <div class="${scoreClass}">${scoreText}</div>
+          <div class="mon-ev-body">
+            <span class="mon-ev-title">${row.land_cover}</span>
+            <span class="mon-ev-meta">${row.time} · ${row.temp_max_c} °C · влажн. ${row.humidity_min}%</span>
+          </div>
+          <div>${actionHtml}</div>
         `;
-        tbody.appendChild(tr);
+        feed.appendChild(card);
+      });
+
+      feed.querySelectorAll(".mon-fb-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            const r = await fetch("/api/feedback", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                request_id: btn.dataset.rid,
+                actual: Number(btn.dataset.actual),
+              }),
+            });
+            if (r.ok) {
+              await loadMonitoring();
+            } else {
+              btn.disabled = false;
+            }
+          } catch {
+            btn.disabled = false;
+          }
+        });
       });
     }
 
-    const gapsList = document.getElementById("gapsList");
-    gapsList.innerHTML = "";
-    (s.honest_gaps || []).forEach((g) => {
-      const li = document.createElement("li");
-      li.innerHTML = `<strong>${g.title}</strong><span>${g.description}</span>`;
-      gapsList.appendChild(li);
-    });
   } catch (err) {
     // Keep existing UI state
   }

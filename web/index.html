@@ -275,78 +275,106 @@
       </div>
     </main>
 
-    <!-- Вкладка 2: Мониторинг -->
+    <!-- Вкладка 2: Мониторинг (обновлённый вид) -->
     <main id="view-monitor" hidden>
-      <div class="hero-row">
-        <div>
-          <h1>Мониторинг качества</h1>
-          <p class="lead">Сводка по сохранённым оценкам и обратной связи.</p>
+      <section class="mon-hero">
+        <div class="mon-hero-left">
+          <div class="mon-status-line">
+            <span id="monStatusDot" class="mon-dot idle"></span>
+            <span id="monStatusText" class="mon-status-label">Ожидает данных</span>
+          </div>
+          <h1>Состояние модели</h1>
+          <p id="monHeadline" class="mon-sub">Пока нет сохранённых оценок.</p>
+          <div class="mon-actions">
+            <button id="refreshMonitorBtn" class="chip" type="button">Обновить</button>
+            <span id="monOverrideBadge" class="mon-override-badge" hidden>обходов Wind+Dry: 0</span>
+          </div>
         </div>
-        <button id="refreshMonitorBtn" class="chip" type="button">Обновить данные</button>
-      </div>
 
-      <div class="kpi-strip">
-        <div class="kpi">
-          <span class="kpi-name">Всего оценок</span>
-          <strong id="kpi-total" class="kpi-num">0</strong>
-          <span id="kpi-errors" class="kpi-note">ошибок ввода: 0</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi-name">С исходом</span>
-          <strong id="kpi-feedback" class="kpi-num">0%</strong>
-          <span id="kpi-feedback-sub" class="kpi-note">0 из 0</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi-name">Доля тревог</span>
-          <strong id="kpi-high" class="kpi-num">0%</strong>
-          <span id="kpi-mean-pred" class="kpi-note">ср. прогноз: —</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi-name">Полнота (Recall)</span>
-          <strong id="kpi-recall" class="kpi-num">—</strong>
-          <span id="kpi-precision" class="kpi-note">точность: —</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi-name">Факт / прогноз</span>
-          <strong id="kpi-gap" class="kpi-num">—</strong>
-          <span id="kpi-gap-sub" class="kpi-note">нужны отметки</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi-name">Ответ (p95)</span>
-          <strong id="kpi-latency" class="kpi-num">—</strong>
-          <span id="kpi-latency-sub" class="kpi-note">в среднем: —</span>
-        </div>
-      </div>
+        <div class="mon-hero-bars">
+          <div class="mon-bar-card">
+            <div class="mon-bar-head">
+              <span>Факт vs средний прогноз</span>
+              <strong id="kpi-gap">—</strong>
+            </div>
+            <div class="mon-dual-track">
+              <div class="mon-dual-row">
+                <span class="mon-dual-lbl">Факт</span>
+                <div class="mon-track"><div id="barActual" class="mon-fill actual" style="width:0%"></div></div>
+                <span id="lblActual" class="mon-dual-val">—</span>
+              </div>
+              <div class="mon-dual-row">
+                <span class="mon-dual-lbl">Прогноз</span>
+                <div class="mon-track"><div id="barPred" class="mon-fill pred" style="width:0%"></div></div>
+                <span id="lblPred" class="mon-dual-val">—</span>
+              </div>
+            </div>
+            <span id="kpi-gap-sub" class="mon-bar-note">нужны отметки исходов</span>
+          </div>
 
-      <div class="workspace monitor-workspace">
-        <section class="panel">
-          <div class="group-title">Последние оценки</div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Время</th>
-                  <th>Местность</th>
-                  <th>Погода</th>
-                  <th>Риск</th>
-                  <th>Исход</th>
-                </tr>
-              </thead>
-              <tbody id="recentTableBody">
-                <tr><td colspan="5" class="table-empty">Пока нет сохранённых оценок.</td></tr>
-              </tbody>
-            </table>
+          <div class="mon-bar-card">
+            <div class="mon-bar-head">
+              <span>Обратная связь</span>
+              <strong id="kpi-feedback">0%</strong>
+            </div>
+            <div class="mon-track wide"><div id="barFeedback" class="mon-fill fb" style="width:0%"></div></div>
+            <span id="kpi-feedback-sub" class="mon-bar-note">0 из 0 оценок</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="mon-grid">
+        <!-- Левая широкая колонка: лента карточек -->
+        <section class="panel mon-feed-panel">
+          <div class="mon-panel-head">
+            <div class="group-title" style="margin:0;">Лента последних оценок</div>
+            <span id="monFeedCount" class="mon-count-pill">0</span>
+          </div>
+          <div id="recentFeed" class="mon-feed">
+            <div class="mon-empty">Журнал пуст — сделай оценку на главной вкладке.</div>
           </div>
         </section>
 
-        <section class="panel">
-          <div class="group-title">Границы прототипа</div>
-          <ul id="gapsList" class="gaps-list"></ul>
-          <div class="retrain-area">
-            <button id="retrainBtn" class="btn btn-quiet btn-full" type="button">Проверить переобучение</button>
-            <div id="retrainNote" class="hint" style="margin-top: 8px;" hidden></div>
-          </div>
-        </section>
+        <!-- Правая колонка: метрики + матрица + границы -->
+        <div class="mon-side">
+          <section class="panel mon-metrics-panel">
+            <div class="group-title">Качество и скорость</div>
+            <div class="mon-quad">
+              <div class="mon-qcell">
+                <span class="mon-qlbl">Recall</span>
+                <strong id="kpi-recall" class="mon-qval">—</strong>
+                <span class="mon-qnote">доля пойманных</span>
+              </div>
+              <div class="mon-qcell">
+                <span class="mon-qlbl">Precision</span>
+                <strong id="kpi-precision" class="mon-qval">—</strong>
+                <span class="mon-qnote">верных тревог</span>
+              </div>
+              <div class="mon-qcell">
+                <span class="mon-qlbl">Отклик p95</span>
+                <strong id="kpi-latency" class="mon-qval">—</strong>
+                <span id="kpi-latency-sub" class="mon-qnote">в среднем: —</span>
+              </div>
+              <div class="mon-qcell">
+                <span class="mon-qlbl">Ошибок ввода</span>
+                <strong id="kpi-errors" class="mon-qval">0</strong>
+                <span id="kpi-high" class="mon-qnote">тревог: 0%</span>
+              </div>
+            </div>
+
+            <div class="mon-cm-title">Живая матрица по отметкам</div>
+            <div class="mon-cm">
+              <div class="mon-cm-cell tp"><strong id="cm-tp">0</strong><span>TP · поймали</span></div>
+              <div class="mon-cm-cell fn"><strong id="cm-fn">0</strong><span>FN · пропуск</span></div>
+              <div class="mon-cm-cell fp"><strong id="cm-fp">0</strong><span>FP · ложная</span></div>
+              <div class="mon-cm-cell tn"><strong id="cm-tn">0</strong><span>TN · малый</span></div>
+            </div>
+          </section>
+
+          <section class="panel mon-note-panel">
+            <p class="mon-foot-note">При росте разрыва между прогнозом и фактом модель переобучается вручную через <code>scripts/train.py</code> с проверкой на новом годе.</p>
+          </section>
+        </div>
       </div>
     </main>
 

@@ -1098,10 +1098,10 @@
           </table>
         </section>
         <section class="glass">
-          <div class="kicker">Границы прототипа</div>
-          <ul id="gapsList" class="gaps"></ul>
-          <button id="retrainBtn" class="btn-ghost" type="button" style="width:100%;margin-top:16px;">Проверить /api/retrain</button>
-          <div id="retrainNote" style="font-size:12px;color:var(--muted);margin-top:8px;" hidden></div>
+          <div class="kicker">Обновление модели</div>
+          <p style="font-size:13px;color:var(--muted);margin-top:10px;line-height:1.5;">
+            При росте разрыва между прогнозом и фактом модель обновляется вручную командой <code>python scripts/train.py</code> с проверкой на свежем годе.
+          </p>
         </section>
       </div>
     </main>
@@ -1534,19 +1534,6 @@
       });
     });
 
-    document.getElementById("retrainBtn").addEventListener("click", async () => {
-      const note = document.getElementById("retrainNote");
-      try {
-        const r = await fetch("/api/retrain", { method: "POST" });
-        const d = await r.json();
-        note.textContent = `HTTP ${r.status}: ${d.message}`;
-        note.hidden = false;
-      } catch {
-        note.textContent = "Нет связи с сервером.";
-        note.hidden = false;
-      }
-    });
-
     async function loadMonitoring() {
       try {
         const r = await fetch("/api/monitoring/summary");
@@ -1578,13 +1565,6 @@
             tb.appendChild(tr);
           });
         }
-        const gl = document.getElementById("gapsList");
-        gl.innerHTML = "";
-        (s.honest_gaps || []).forEach((g) => {
-          const li = document.createElement("li");
-          li.innerHTML = `<strong>${g.title}</strong><span>${g.description}</span>`;
-          gl.appendChild(li);
-        });
       } catch {}
     }
 

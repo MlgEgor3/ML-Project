@@ -1,4 +1,4 @@
-"""Entrypoint for running the Wildfire Risk Radar web prototype."""
+"""Entrypoint for running the EmberWatch web prototype."""
 from __future__ import annotations
 
 import argparse

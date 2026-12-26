@@ -245,15 +245,18 @@ class MonitoringStore:
 
         tp = fp = fn = tn = 0
         labeled_probs: list[float] = []
-        labeled_actuals: list[int] = []
+        labeled_ml_actuals: list[int] = []
+        labeled_count = 0
         for p in predictions:
             rid = p.get("request_id")
             if rid in feedback_by_id:
                 actual = feedback_by_id[rid]
                 pred_pos = bool(p.get("is_high_risk"))
+                labeled_count += 1
+                # Compare model calibration strictly on requests where the ML model actually ran
                 if p.get("probability") is not None:
                     labeled_probs.append(float(p["probability"]))
-                labeled_actuals.append(actual)
+                    labeled_ml_actuals.append(actual)
                 if actual == 1 and pred_pos:
                     tp += 1
                 elif actual == 0 and pred_pos:
@@ -263,10 +266,9 @@ class MonitoringStore:
                 else:
                     tn += 1
 
-        labeled_count = len(labeled_actuals)
         recall = (tp / (tp + fn)) if (tp + fn) > 0 else None
         precision = (tp / (tp + fp)) if (tp + fp) > 0 else None
-        actual_rate = (sum(labeled_actuals) / labeled_count) if labeled_count > 0 else None
+        actual_rate = (sum(labeled_ml_actuals) / len(labeled_ml_actuals)) if labeled_ml_actuals else None
         labeled_mean_pred = (sum(labeled_probs) / len(labeled_probs)) if labeled_probs else None
         calibration_gap = (
             round((actual_rate - labeled_mean_pred) * 100.0, 1)
@@ -316,26 +318,6 @@ class MonitoringStore:
             "latency_p95_ms": round(float(np.percentile(latencies, 95)), 2) if latencies else None,
             "latency_avg_ms": round(float(np.mean(latencies)), 2) if latencies else None,
             "recent": recent,
-            "drift_status": "not_implemented",
-            "retrain_status": "manual_script_only",
-            "honest_gaps": [
-                {
-                    "title": "Автоматический расчёт дрейфа (PSI)",
-                    "description": "Распределение новых входных данных пока не сравнивается автоматически с обучающими.",
-                },
-                {
-                    "title": "Автопереобучение и реестр версий",
-                    "description": "Модель обновляется вручную командой python scripts/train.py.",
-                },
-                {
-                    "title": "Алерты и уведомления",
-                    "description": "Метрики отображаются на панели, но уведомления не отправляются.",
-                },
-                {
-                    "title": "Ограничение обучающих данных",
-                    "description": "Модель обучена на пожарах США (2016–2019); при переносе в другую страну нужна перепроверка.",
-                },
-            ],
         }
 
 
@@ -491,15 +473,6 @@ def make_handler(service: WildfireService, web_dir: Path = WEB_DIR) -> type[Base
         def do_POST(self) -> None:  # noqa: N802
             path = urlparse(self.path).path
             try:
-                if path == "/api/retrain":
-                    self._send_json(
-                        HTTPStatus.NOT_IMPLEMENTED,
-                        {
-                            "error": "not_implemented",
-                            "message": "Автопереобучение пока не реализовано: модель обновляется вручную командой python scripts/train.py.",
-                        },
-                    )
-                    return
                 if path == "/api/predict":
                     result = service.predict(self._read_json())
                     self._send_json(HTTPStatus.OK, result)
@@ -546,7 +519,7 @@ def run_server(host: str = "127.0.0.1", port: int = 8000) -> None:
     else:
         print(f"[WARNING] Server starting in DEGRADED mode: {health.get('error')}", flush=True)
     server = ThreadingHTTPServer((host, port), make_handler(service))
-    print(f"Wildfire Risk Radar listening on http://{host}:{port}", flush=True)
+    print(f"EmberWatch listening on http://{host}:{port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
